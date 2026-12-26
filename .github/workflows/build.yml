@@ -1,27 +1,72 @@
 name: Build YT AKU V50.1
+
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
     paths:
-      - '**'
+      - '*.zip'
+      - '.github/workflows/build.yml'
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      - name: Extract source ZIP and locate Android project
+        id: project
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_FILE="$(find . -maxdepth 1 -type f \( -iname 'YT-AKU-50.1*.zip' -o -iname '*50.1*PIP*.zip' \) | head -n 1)"
+          if [ -z "$ZIP_FILE" ]; then
+            echo 'ERROR: Tidak menemukan ZIP V50.1 di root repository.'
+            echo 'Upload YT-AKU-50.1-PIP-Fix.zip ke halaman utama repository.'
+            echo 'File ZIP yang ditemukan:'
+            find . -maxdepth 2 -type f -iname '*.zip' -print
+            exit 1
+          fi
+          echo "Using source archive: $ZIP_FILE"
+          mkdir -p "$RUNNER_TEMP/ytaku-source"
+          unzip -oq "$ZIP_FILE" -d "$RUNNER_TEMP/ytaku-source"
+          SETTINGS_FILE="$(find "$RUNNER_TEMP/ytaku-source" -type f -name settings.gradle -o -name settings.gradle.kts | head -n 1)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo 'ERROR: settings.gradle tidak ditemukan setelah ZIP diekstrak.'
+            find "$RUNNER_TEMP/ytaku-source" -maxdepth 4 -type f -print | head -100
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Android project found at: $PROJECT_DIR"
+          test -f "$PROJECT_DIR/build.gradle" -o -f "$PROJECT_DIR/build.gradle.kts"
+          test -d "$PROJECT_DIR/app"
+
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - uses: actions/upload-artifact@v4
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon -p '${{ steps.project.outputs.project_dir }}' assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: YT-AKU-50.1-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.project.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
