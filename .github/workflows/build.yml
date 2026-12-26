@@ -1,1 +1,39 @@
+name: Build YT AKU V50
 
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
+      - '.github/workflows/build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Extract ZIP
+        run: |
+          mkdir source
+          unzip -o YT-AKU-50.0-Special-Edition.zip -d source
+          find source -name gradlew -exec chmod +x {} \;
+
+      - name: Build APK
+        run: |
+          cd source
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: YT-AKU-V50-APK
+          path: source/**/build/outputs/apk/debug/*.apk
