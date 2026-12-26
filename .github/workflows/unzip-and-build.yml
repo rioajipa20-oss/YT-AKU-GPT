@@ -1,1 +1,46 @@
+name: Unzip and Build YT AKU
 
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'YT-AKU-v2-Native-YouTube.zip'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip source archive into repository root
+        run: |
+          test -f YT-AKU-v2-Native-YouTube.zip
+          mkdir -p _ytaku_unpack
+          unzip -q YT-AKU-v2-Native-YouTube.zip -d _ytaku_unpack
+          test -d _ytaku_unpack/yt-aku-native
+          cp -a _ytaku_unpack/yt-aku-native/. .
+          rm -rf _ytaku_unpack
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: YT-AKU-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
